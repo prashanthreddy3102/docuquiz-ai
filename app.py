@@ -48,7 +48,7 @@ def api_key() -> str | None:
         key = st.secrets.get("ANTHROPIC_API_KEY")
     except Exception:  # no secrets.toml at all
         pass
-    return key or os.environ.get("ANTHROPIC_API_KEY") or st.session_state.get("user_api_key") or None
+    return key or os.environ.get("ANTHROPIC_API_KEY") or st.session_state.get("saved_api_key") or None
 
 
 def set_deck(deck: dict) -> None:
@@ -87,6 +87,18 @@ def md_card(text: str) -> str:
     return "".join(out)
 
 
+def _save_key() -> None:
+    # Copy out of the widget's state so the key survives when the input isn't on screen.
+    st.session_state.saved_api_key = st.session_state.get("user_api_key", "").strip()
+
+
+def load_sample() -> None:
+    sample = json.loads(SAMPLE_DECK.read_text(encoding="utf-8"))
+    sample.setdefault("meta", {})["sample"] = True
+    set_deck(sample)
+    st.rerun()
+
+
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
     st.title("🧠 DocuQuiz AI")
@@ -95,9 +107,7 @@ with st.sidebar:
     if api_key():
         st.success("Claude API key found", icon="🔑")
     else:
-        st.warning("No API key set", icon="🔑")
-        st.text_input("Anthropic API key (this session only)", type="password", key="user_api_key",
-                      help="Or put ANTHROPIC_API_KEY in .streamlit/secrets.toml / an environment variable.")
+        st.warning("No API key set — add one on the Create page", icon="🔑")
 
     st.divider()
     st.subheader("📚 My decks")
@@ -119,10 +129,7 @@ with st.sidebar:
             st.rerun()
 
     if SAMPLE_DECK.exists() and st.button("Try the sample deck", width="stretch"):
-        sample = json.loads(SAMPLE_DECK.read_text(encoding="utf-8"))
-        sample.setdefault("meta", {})["sample"] = True
-        set_deck(sample)
-        st.rerun()
+        load_sample()
 
     if st.session_state.get("deck") and st.button("➕ New deck", type="primary", width="stretch"):
         st.session_state.pop("deck", None)
@@ -134,6 +141,22 @@ def create_view() -> None:
     st.header("Create a study deck")
     st.write("Upload technical material — docs, papers, lecture notes, slides or source code — "
              "and Claude builds flashcards and a quiz from it.")
+
+    c1, c2 = st.columns([3, 2])
+    with c1:
+        if not api_key():
+            st.info("**To generate from your own files you need an Anthropic API key** "
+                    "(get one at console.anthropic.com). Paste it here — it's used for this session only.",
+                    icon="🔑")
+            st.text_input("Anthropic API key", type="password", key="user_api_key",
+                          placeholder="sk-ant-...", on_change=_save_key)
+    with c2:
+        if SAMPLE_DECK.exists():
+            st.success("**Just want to try it?** Open a ready-made deck and play the quiz now — no key needed.",
+                       icon="🎮")
+            if st.button("▶ Play the sample quiz", type="primary", width="stretch"):
+                load_sample()
+    st.divider()
 
     src = st.radio("Source", ["Upload a file", "Paste text"], horizontal=True, label_visibility="collapsed")
     doc = None
