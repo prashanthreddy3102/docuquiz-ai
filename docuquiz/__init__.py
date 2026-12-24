@@ -1,0 +1,1 @@
+"""DocuQuiz AI core package."""
